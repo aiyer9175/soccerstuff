@@ -27,11 +27,13 @@ Ranked/agreed ideas and designs:
 Tested 2026-12-11 for the this project. Use only the stdlib (urllib + re + json + gzip); the laptop's brew python3 has no pandas.
 
 - **The API is blocked:** /api/data/* returns 401 without a signed x-mas header. Don't bother with it.
-- **Works:** fetch the HTML with a browser User-Agent and parse `<script id="__NEXT_DATA__">` JSON → props.pageProps.
+- **Works:** fetch the HTML with a browser User-Agent and parse `<script id="__NEXT_DATA__">` JSON → props.pageProps. GOTCHA: the tag carries extra attributes (`type=... crossorigin="anonymous"`), so match `<script id="__NEXT_DATA__"[^>]*>`.
 - **Fixtures:** `https://www.fotmob.com/leagues/{id}/matches/{slug}?season=2021-2022` → pageProps.fixtures.allMatches (id, home/away name, status.utcTime, status.scoreStr). League IDs: PL 47, Europa League 73. Typical IDs to verify: LaLiga 87, Bundesliga 54, Serie A 55, Ligue 1 53.
 - **Match:** use `https://www.fotmob.com/match/{matchId}`. GOTCHA: the fixture pageUrl `/matches/team-vs-team/{code}#id` is shared by all meetings of that pair, and the #fragment isn't sent, so it returns the MOST RECENT meeting (a ?matchId= query also fails).
 - **Shots:** pageProps.content.shotmap.shots: x, y, min, minAdded, period, teamId, playerId, eventType (Goal/Miss/AttemptSaved/Post), isBlocked, isOnTarget, expectedGoals, expectedGoalsOnTarget, shotType (RightFoot/LeftFoot/Header), situation (RegularPlay, FastBreak, SetPiece, FromCorner, FreeKick, ThrowInSetPiece, Penalty), goalCrossedY/Z, isSavedOffLine, keeperId, isOwnGoal.
 - GOTCHA: isOnTarget is TRUE for blocked shots. Real on target = isOnTarget and not isBlocked.
+- **No pass→shot link (checked 2026-12-11):** shot objects have no assister/key-pass field, and the per-player `playerStats[id].shotmap` is just that player's own shots. Only goals carry the assister (matchFacts.events: assistPlayerId, assistStr). So xG-assisted for missed shots is NOT available from FotMob; use Understat archives (shots have an assisting-player field) for that layer.
+- **playerStats per player per match:** sections top_stats/attack/defense/duels. Top stats include Goals, Assists, xG, xGOT, xA, xG+xA, Chances created, Big chances created, Total shots, Accurate passes, FotMob rating, Minutes. Attack: touches, touches in box, dribbles, crosses, long balls, npxG. Keys are display names; each stat is {value, type[, total]}.
 - **Other content:** matchFacts.events (Goal w/ assist + newScore, Card, Substitution, AddedTime, Half), stats, playerStats (~120KB, fields not yet inspected), lineup, momentum (EMPTY/false for 2021 matches), general, header (teams, scores). Drop liveticker/buzz/h2h/table when storing.
 - **Coverage:** shot maps with xG confirmed for 2021-22 (Man Utd 4-1 Newcastle, id 3609966). Older seasons are untested.
 - **Size:** a full page is ~1MB. Store a trimmed gzip JSON per match.
