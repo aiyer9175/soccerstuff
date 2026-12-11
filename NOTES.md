@@ -22,6 +22,15 @@ Ranked/agreed ideas and designs:
 - **Assist luck (e.g., Bruno Fernandes):** Poisson-binomial (exact DP/FFT or Monte Carlo). Two layers: xG-assisted (shot-based, per-shot p = xG) vs Opta/FotMob xA (pass-based, per pass, no shot needed); the user correctly noted FotMob xA ≠ xG assisted. Refinements: shooter-quality hierarchical model, treat possessions as units, consistent assist definitions.
 - Other ideas from the first list (lower priority / need event or tracking data): league→PL translation (MLE-style, selection bias), how real on-ball metrics are (reliability, transfers), dribble volume × success (selection = coach trust), two-footedness (StatsBomb body part), "good hips"/turning (needs 360/tracking), unselfishness (needs 360), defender quality (hardest), deep midfielders/central line-breaking (possession value + under_pressure). The user's NFL analogy about passing over the middle was cut off and never finished.
 
+## Alternate sources (reachability checked from the server 2026-12-11)
+
+- **Understat live: DOWN.** Every URL (pages and the getLeagueData/getMatchData AJAX endpoints) returns the same "We will come back soon" placeholder with HTTP 200.
+- **Understat archive: available.** GitHub release JaseZiv/worldfootballR_data tag `understat_shots`: epl_shot_data.rds (29MB, updated 2025-09-18), plus La Liga, Bundesliga, Serie A, Ligue 1, RFPL. Shot-level with player_assisted per the worldfootballR docs. Likely runs through 2024-25 (not yet verified). It's in .rds format: the server has no R and no pyreadr, and installing pyreadr needs the user's OK (shared server).
+- **FPL API: works.** fantasy.premierleague.com/api/bootstrap-static/ → elements with assists, expected_assists, expected_goals, minutes, creativity (current season). History back to 2016-17 in GitHub repo vaastav/Fantasy-Premier-League (data/<season>/); expected_* fields exist only from 2022-23. FPL xA is Opta, the same provider as FotMob: good for checking our scrape, not an independent model. FPL assists use FPL rules (they include rebounds and won pens), which differ from Opta assists.
+- **StatsBomb open data: works** (raw.githubusercontent.com). Full events with key_pass_id linking passes to shots. Relevant: Euro 2020, WC 2022, Euro 2024 (Bruno with Portugal), PL 2015-16 and 2003-04.
+- **football-data.co.uk: works** (redirects; use -L). Results, shots, odds; no xG/xA.
+- **Blocked (403):** FBref, Sofascore API, WhoScored.
+
 ## FotMob scraping
 
 Tested 2026-12-11 for the this project. Use only the stdlib (urllib + re + json + gzip); the laptop's brew python3 has no pandas.
