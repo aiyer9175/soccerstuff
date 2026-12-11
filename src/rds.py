@@ -56,7 +56,8 @@ class _Reader:
             n = self.int()
             if n == -1:
                 return None
-            s = self.b[self.i:self.i + n].decode("utf-8", "replace")
+            latin1 = (flags >> 12) & 4  # LATIN1_MASK in the CHARSXP's gp bits
+            s = self.b[self.i:self.i + n].decode("latin-1" if latin1 else "utf-8", "replace")
             self.i += n
             return s
         if t in (LISTSXP, LANGSXP):
