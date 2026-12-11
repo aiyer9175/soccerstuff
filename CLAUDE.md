@@ -4,5 +4,5 @@ Soccer analytics research. Read NOTES.md first: it has the research questions, t
 
 - The user often wants to discuss ideas only. Don't start scraping or bulk jobs unless explicitly asked.
 - Shared server (owned by Anand): max 4 parallel workers. FotMob requests: ~1.5s apart, one worker.
-- No GitHub credentials here: commit on the server, push from the Mac.
+- GitHub: push straight from the server (`origin` = github.com/aiyer9175/soccerstuff, SSH key already set up).
 - Use US spelling.
