@@ -1,0 +1,38 @@
+# Soccer research notes
+
+Carried over from a Claude Code session on the Mac (2026-12-11).
+
+## Research project
+
+Soccer research project started 2026-12-11. Local folder /Users/anirudhiyer/soccerstuff was empty (git repo, no commits). The user plans to do bulk runs (scraping, model fits) on a server, not the laptop. Data source of choice: FotMob (see the FotMob section below). Understat's live site is down (archived copies of ~2014–2024 may exist on Kaggle/GitHub). FBref reportedly lost Opta advanced stats in early 2026.
+
+**Why:** the user wants to explore questions they find underexplored, and designs that avoid the usual confounds (quality, regression to the mean, selection).
+**How to apply:** the user often wants to discuss ideas only. They stopped two runs mid-flight with "don't scrape now". Don't start scraping or bulk jobs unless explicitly asked. Treat ideas below as the agreed starting point.
+
+Ranked/agreed ideas and designs:
+- **Scoring first:** in-game model (Poisson/Dixon-Coles, pre-match closing odds from football-data.co.uk as strength, time, score). Does a first goal beat its model value, especially underdogs? Condition on xG diff at goal time for "not playing well". Example: Milan 3-0 Sunderland (UEL, 2026-12-10), opener was a 0.01 xG goal.
+- **Luck vs planned is TEAM-level** (the user corrected this). Step 1: luck share of standings (observed points variance minus a simulated equal-teams league). Step 2: break points minus xPts into finishing (G−xG), shot placement (xGOT−xG), opponent finishing/keeper, xG→points timing, luck inside xG (deflections, errors), discrete events (pens, reds, VAR), availability. Test which pieces repeat (split-half, year-to-year). Step 3: teams whose system xG misprices (cutbacks, counters, Brentford set pieces) = planned, not luck. Example: Man Utd 0-4 Brentford 2026-11-28, xG 2.43 each; Utd xGOT 0.78, Brentford 4 goals from 1.94 xGOT.
+- **Game phases and post-lead drop-offs:** compare within match (removes player quality). Main trap is regression to the mean (teams score during dominant spells). Control with near-misses (big saves, woodwork, cleared off line), VAR-disallowed goals, and goals that don't reflect dominance (OGs, pens, screamers). Intent vs forced: shot volume vs quality conceded, fast-break shots for the leader, incentives (time, margin, draw-enough games, second legs), defensive subs. Phases: event studies and an HMM on momentum/xG.
+- **Elite attackers and "basketball games":** the user's hypothesis is that teams with elite finishers accept open games. If a team has a per-chance edge, more events actually lower outcome variance for them. Test openness × prior finishing edge vs results relative to odds. The edge must come from prior seasons.
+- **Game management:** the user thinks only prime City (17-18, 22-23) could kill games with possession, and that "offense is the best defense" is fading unless the quality gap is big. Test: opponent shot VOLUME per minute while leading late (suffocation = no volume; a low block = volume but low xG). Natural experiments: 5 subs (PL permanent 2022-23), the stoppage-time crackdown (2023-24), the set-piece boom. 17-18 is outside FotMob shot coverage.
+- **Tactical eras (PL):** league-average style shifts with change-point detection (PELT/Bayesian), dispersion between teams (homogenization), and changing payoffs to style. Also archetype mix (clustering/NMF) and diffusion/coaching trees. Data tiers: football-data.co.uk 2000+, Understat archives, FotMob 2021+, StatsBomb open PL 2015-16 and 2003-04, Wyscout 2017-18. Limit: shot data sees how attacks end, not build-up or pressing.
+- **WPA/EPA analogs:** use expected league points added (3·P(W)+P(D)) per goal/shot (xG × ΔxPts), keeper saves (xGOT × ΔxPts), and a leverage index. Doable with FotMob alone. The EPA/play analog = possession value (xT/VAEP/OBV/EPV), which needs event data.
+- **Team share of value by player:** volume share vs value share; concentration (HHI/Gini), replaceability (on/off), portability across transfers, creation vs finishing (unselfishness). Pitfalls: negative values, positional baselines, compositional data. FotMob-only version: share of team xG+xA.
+- **Player pairs / complementary archetypes:** stints from FotMob lineups + subs + shot times, with/without and RAPM with pair terms (thin for individual pairs). Archetype pairs pool the data and test supermodularity. Confounds: coaches drop bad pairings (selection), roles change with partners, AND thin squads force pairings (the user's point). Use the size of the choice set (available CBs) to separate forced vs chosen pairings, and injuries to OTHER CBs as an instrument. Watch for injury crises clustering and tactical switches (back 3).
+- **Assist luck (e.g., Bruno Fernandes):** Poisson-binomial (exact DP/FFT or Monte Carlo). Two layers: xG-assisted (shot-based, per-shot p = xG) vs Opta/FotMob xA (pass-based, per pass, no shot needed); the user correctly noted FotMob xA ≠ xG assisted. Refinements: shooter-quality hierarchical model, treat possessions as units, consistent assist definitions.
+- Other ideas from the first list (lower priority / need event or tracking data): league→PL translation (MLE-style, selection bias), how real on-ball metrics are (reliability, transfers), dribble volume × success (selection = coach trust), two-footedness (StatsBomb body part), "good hips"/turning (needs 360/tracking), unselfishness (needs 360), defender quality (hardest), deep midfielders/central line-breaking (possession value + under_pressure). The user's NFL analogy about passing over the middle was cut off and never finished.
+
+## FotMob scraping
+
+Tested 2026-12-11 for the this project. Use only the stdlib (urllib + re + json + gzip); the laptop's brew python3 has no pandas.
+
+- **The API is blocked:** /api/data/* returns 401 without a signed x-mas header. Don't bother with it.
+- **Works:** fetch the HTML with a browser User-Agent and parse `<script id="__NEXT_DATA__">` JSON → props.pageProps.
+- **Fixtures:** `https://www.fotmob.com/leagues/{id}/matches/{slug}?season=2021-2022` → pageProps.fixtures.allMatches (id, home/away name, status.utcTime, status.scoreStr). League IDs: PL 47, Europa League 73. Typical IDs to verify: LaLiga 87, Bundesliga 54, Serie A 55, Ligue 1 53.
+- **Match:** use `https://www.fotmob.com/match/{matchId}`. GOTCHA: the fixture pageUrl `/matches/team-vs-team/{code}#id` is shared by all meetings of that pair, and the #fragment isn't sent, so it returns the MOST RECENT meeting (a ?matchId= query also fails).
+- **Shots:** pageProps.content.shotmap.shots: x, y, min, minAdded, period, teamId, playerId, eventType (Goal/Miss/AttemptSaved/Post), isBlocked, isOnTarget, expectedGoals, expectedGoalsOnTarget, shotType (RightFoot/LeftFoot/Header), situation (RegularPlay, FastBreak, SetPiece, FromCorner, FreeKick, ThrowInSetPiece, Penalty), goalCrossedY/Z, isSavedOffLine, keeperId, isOwnGoal.
+- GOTCHA: isOnTarget is TRUE for blocked shots. Real on target = isOnTarget and not isBlocked.
+- **Other content:** matchFacts.events (Goal w/ assist + newScore, Card, Substitution, AddedTime, Half), stats, playerStats (~120KB, fields not yet inspected), lineup, momentum (EMPTY/false for 2021 matches), general, header (teams, scores). Drop liveticker/buzz/h2h/table when storing.
+- **Coverage:** shot maps with xG confirmed for 2021-22 (Man Utd 4-1 Newcastle, id 3609966). Older seasons are untested.
+- **Size:** a full page is ~1MB. Store a trimmed gzip JSON per match.
+- **Planned scraper (not built):** 5 leagues × 2021-22..2026-27 ≈ 10.5k matches, ~1.5s/request + jitter, retries/backoff, skip if cached, raw JSON per match. To run on a server, not the laptop.
