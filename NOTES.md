@@ -4,7 +4,7 @@ Carried over from a Claude Code session on the Mac (2026-12-11).
 
 ## Research project
 
-Soccer research project started 2026-12-11. Local folder /Users/anirudhiyer/soccerstuff was empty (git repo, no commits). The user plans to do bulk runs (scraping, model fits) on a server, not the laptop. Data source of choice: FotMob (see the FotMob section below). Understat's live site is down (archived copies of ~2014–2024 may exist on Kaggle/GitHub). FBref reportedly lost Opta advanced stats in early 2026.
+Soccer research project started 2026-12-11. The user plans to do bulk runs (scraping, model fits) on the server, not the laptop. Main sources: FotMob (xG, shot maps, season stat lists), the Premier League's Pulselive API (Opta commentary that links passes to shots), and the Understat archive (2014-15 to 2024-25). See the source sections below. Understat's live site is down. FBref reportedly lost Opta advanced stats in early 2026 (and returns 403 from the server).
 
 **Why:** the user wants to explore questions they find underexplored, and designs that avoid the usual confounds (quality, regression to the mean, selection).
 **How to apply:** the user often wants to discuss ideas only. They stopped two runs mid-flight with "don't scrape now". Don't start scraping or bulk jobs unless explicitly asked. Treat ideas below as the agreed starting point.
@@ -19,43 +19,142 @@ Ranked/agreed ideas and designs:
 - **WPA/EPA analogs:** use expected league points added (3·P(W)+P(D)) per goal/shot (xG × ΔxPts), keeper saves (xGOT × ΔxPts), and a leverage index. Doable with FotMob alone. The EPA/play analog = possession value (xT/VAEP/OBV/EPV), which needs event data.
 - **Team share of value by player:** volume share vs value share; concentration (HHI/Gini), replaceability (on/off), portability across transfers, creation vs finishing (unselfishness). Pitfalls: negative values, positional baselines, compositional data. FotMob-only version: share of team xG+xA.
 - **Player pairs / complementary archetypes:** stints from FotMob lineups + subs + shot times, with/without and RAPM with pair terms (thin for individual pairs). Archetype pairs pool the data and test supermodularity. Confounds: coaches drop bad pairings (selection), roles change with partners, AND thin squads force pairings (the user's point). Use the size of the choice set (available CBs) to separate forced vs chosen pairings, and injuries to OTHER CBs as an instrument. Watch for injury crises clustering and tactical switches (back 3).
-- **Assist luck (e.g., Bruno Fernandes):** Poisson-binomial (exact DP/FFT or Monte Carlo). Two layers: xG-assisted (shot-based, per-shot p = xG) vs Opta/FotMob xA (pass-based, per pass, no shot needed); the user correctly noted FotMob xA ≠ xG assisted. Refinements: shooter-quality hierarchical model, treat possessions as units, consistent assist definitions.
+- **Assist luck (e.g., Bruno Fernandes):** the active study; see the "Assist luck study" section.
 - Other ideas from the first list (lower priority / need event or tracking data): league→PL translation (MLE-style, selection bias), how real on-ball metrics are (reliability, transfers), dribble volume × success (selection = coach trust), two-footedness (StatsBomb body part), "good hips"/turning (needs 360/tracking), unselfishness (needs 360), defender quality (hardest), deep midfielders/central line-breaking (possession value + under_pressure). The user's NFL analogy about passing over the middle was cut off and never finished.
 
-## Alternate sources (reachability checked from the server 2026-12-11)
+## Assist luck study
 
+### Framework (agreed 2026-12-11)
+
+One framework, not separate projects: a player's actual assists vs the distribution of assists he could have had, given his chances. Each version only changes the per-chance probability p_i fed into the Poisson-binomial:
+
+| Version | p_i | Question |
+|---|---|---|
+| xA | pass-level xA (only season/match totals available → binomial bound) | Did his passes turn into assists at the expected rate? |
+| xG-assisted | xG of each shot he assisted | Did the shots he set up go in? |
+| Shooter-adjusted | xG adjusted by the shooter's shrunk finishing (from OTHER seasons) | Given who he passed to, was he unlucky? |
+| Swapped shooters | xG with league-average or another team's finishers | What would he have had with different teammates? |
+
+The user's intended output: the % chance of each possible assist total (the full distribution), with the actual total marked, per season. Decomposition: assists = chance volume × chance quality (xG per chance) × conversion (goals/xG). Team context (possession, settled play, time on the ball) mostly drives volume and quality, which xG already captures; luck lives in conversion. Context that xG can't see (set-piece design/delivery, defender pressure, game state, shooter quality, keeper) goes into the model as covariates.
+
+### Findings so far
+
+- **xA calibration (FotMob, league totals):** xA/assists = 0.92 (22-23), 0.89 (24-25), 0.99 (25-26). It drifts, so calibrate per season, never with a flat factor. In 24-25 the gap grows with xA: players with up to ~3 xA got about their xA in assists, players with 4+ got ~1.2× (likely teammate quality). Players with exactly 6 assists averaged 4.8 xA (range 3.1–7.4); starting from xA bands is close to 1:1, but starting from assist totals shows overperformers (selection on outcome).
+- **Understat calibration (assisted goals / xG-assisted):** 19-20 0.90, 20-21 0.94, 21-22 0.95, 22-23 0.88, 23-24 0.91, 24-25 0.88. Understat xG runs high on assisted shots.
+- **Bruno by season, xG-assisted (Understat, calibrated):** 19-20 (from Jan) 7 vs 2.5 (P>= 0.6%); 20-21 12 vs 10.8; 21-22 6 vs 8.4; **22-23 8 vs 15.2 (P<= 1.6%; raw 17.3 xGA, P<= 0.3%)**; 23-24 8 vs 12.0 (P<= 12%); 24-25 10 vs 9.0.
+- **Bruno 22-23:** FotMob pass-based xA said 10.7 (P<=8 ≈ 17–25%, mild), but his passes produced 17.3 xG of shots. The shortfall was teammates' finishing, spread across shooters (Rashford 6 from 7.2, Antony 0 from 1.9, Martial 0 from 1.8, Casemiro, Eriksen, Dalot; biggest miss Dalot 0.62 v Leicester). The user thinks this is one of the most understated creative seasons ever. Among seasons seen so far by xG-assisted: KDB 19-20 20.6, Özil 15-16 17.6, **Bruno 22-23 17.3**, KDB 22-23 16.3, KDB 16-17 15.9, Salah 24-25 15.4. A full ranking of all seasons by xG-assisted hasn't been run.
+- **Bruno 25-26 (Opta commentary + FotMob xG):** 21 assists (PL single-season record), 138 shots assisted (Opta: 136 chances created), xG-assisted 14.22, exact P(>=21) = 3.3% (~1 in 30). Not yet calibrated (FotMob assisted-shot calibration needs all 380 matches). Season-total xA version: 12.3 xA, P(>=21) ≈ 1.1%. By shooter: Casemiro 6 from 2.37 (+3.6), Sesko 4 from 2.49, Mount 2 from 0.53, Dorgu 2 from 0.75; Mbeumo 2 from 2.95 (−0.95). The user says 32 big chances created, second most in a PL season (not yet verified; FotMob season lists have it).
+- **Bruno 25-26 by chance type (commentary tag after "Assisted by"):** open play 10 from 11.1 xG (P>=10 70%, normal). **Set pieces (corners + set piece/free kick): 11 from 3.09 xG on 25 shots, P(>=11) ≈ 2.7e-5 (~1 in 37,000)**; Casemiro 6 from 1.5. That's too extreme for luck: it suggests xG misprices these chances (the model doesn't see delivery or marking), i.e. "planned". It ties to luck-vs-planned Step 3 and the 25-26 set-piece boom.
+- **22-23 vs 25-26 are mirror images** on xG-assisted (the user's call): similar chance creation, opposite conversion (−7 vs +7).
+- **Record seasons (Understat 2014-15..2024-25):** KDB 19-20 20 assists vs 20.6 xGA (P(>=20) 39% calibrated): no luck, all chance quality (Agüero 6 from 3.5, Sterling 5 from 5.0, Jesus 3 from 4.3). A stacked team raises the EXPECTED total; Bruno's record needed about +7 of conversion on top. Biggest luck among top seasons: Fàbregas 14-15 18 vs 10.1, Sané 17-18 15 vs 9.0. The models differ (Understat vs Opta xG); for like-for-like, run the commentary method on City 19-20 (if FotMob has 19-20 shot maps).
+- **Wording:** keep "creation" (volume and chance quality: Bruno elite, most chances in 24-25 and 25-26) separate from "conversion" (goals beyond xG: probably near average over his career once shrunk). Don't call either one "skill" on its own.
+
+### Casemiro set-piece hypothesis (the user's)
+
+Casemiro was genuinely elite on set pieces, so much of Bruno's 25-26 +7 may belong to the target rather than the deliverer. It's plausible as a real skill: timing, attacking the ball, strength. Those are stable physical traits, and xG doesn't know who's heading, so it would misprice him systematically. Estimate his set-piece effect separately from open-play finishing. Tests:
+- Casemiro's set-piece headers in 22-23..24-25 (Understat archive, no requests).
+- Casemiro from other players' deliveries.
+- Bruno's deliveries to other targets (Maguire, de Ligt, ...).
+
+Caution: 6 goals from 1.5 xG is a small sample, so shrink it.
+
+### Checks before trusting the set-piece result
+
+1. Hand-check Bruno's 25 set-piece shots (commentary line next to the FotMob shot and its xG).
+2. Direct delivery vs second-phase pass ("following a set piece situation" may be after a clearance).
+3. Opta assist credit on flick-ons.
+4. No penalties or own goals in the assisted set.
+5. What Opta's xG already conditions on (set piece, cross, header, big-chance flag?).
+6. League-wide calibration by chance type (headers, crosses, through balls, set pieces).
+7. Possession as the unit: P(possession scores) = 1 − Π(1 − xG); matters most for set-piece scrambles.
+8. The set-piece split was post hoc: validate out of sample (other seasons, other creators).
+9. Leave-one-out without Casemiro.
+10. Record-holder selection: compare against all creators.
+11. Same routine, different taker (Utd set pieces from others).
+12. Same target, different deliverer (Casemiro from others, other seasons).
+13. Timing: did it start with a coaching or personnel change mid-season?
+14. Opponents and keepers on those chances.
+15. KDB vs Bruno like-for-like on Opta xG.
+16. Don't mix Understat and Opta xG across seasons; rebuild on Opta, or keep the two separate.
+
+Cheap on cached data: 1, 2, 4, 9, 11, partly 7. The top three: 1–2, 8, 11.
+
+### Ranking process (four leaderboards, never mixed)
+
+| Leaderboard | Metric | Answers | Qualifier |
+|---|---|---|---|
+| Luck | tail probability (mid-p) or z = (A − E)/SD | How unlikely was this, given the chances? | light: 30+ shots set up |
+| Size | A − E (assists) | Who got the most extra assists? | ~900 mins to trim noise |
+| Conversion | posterior creator effect (Bayesian shrinkage, pooled seasons) | Whose chances reliably beat xG? | shrinkage is the threshold; ~20 shots for readability |
+| Creation | xG-assisted / xA per 90, possession-adjusted (share of team xG, per 100 team touches) | Who creates the most and best chances? | yes: ~1,350 mins (~40% of team minutes) |
+
+Process: population = all creators in the league-season above the qualifier; check sensitivity at 900/1,350/1,800 mins; show who just missed. Calibrate per season, use possessions as units, rank open play and set pieces separately, and show shooter-adjusted next to raw. Rank uncertainty: simulate and report ranges/tiers. Show the expected number of extreme seasons by chance next to the luck board. Funnel plot per season plus a table (surprise, size, conversion posterior, creation). Big chances created (Opta's analyst judgment) goes alongside xG-assisted, not instead of it.
+
+### Leaderboard page spec
+
+- **Season window:** single season, range, or career. Store per player-season-situation: n shots, Σ xG, Σ xG(1−xG), assists; all additive, so any window is a sum. Keep shot lists for exact distributions in the browser. Calibrate each season BEFORE pooling.
+- **Adaptive qualifiers:** (1) scaled to the window: minutes = share of team minutes available (e.g. 40%), shots = per-match rate × matches, so in-progress seasons work like a batting title (3.1 PA per team game); (2) reliability-based: each board's minimum = the sample where split-half reliability reaches ~0.5, or qualify by posterior width. Offer both, plus a manual slider.
+- Shrinkage τ re-estimated per window; multiple-comparison note scales with the number of player-seasons; rank ranges narrow with longer windows.
+- **Filters:** season range, situation (all/open play/set pieces), leaderboard, threshold mode, shooter-adjusted on/off, "just missed" list.
+- **Single-season player view** (click from a leaderboard): assists vs xA vs xG-assisted (raw/calibrated/shooter-adjusted) with league rank/percentile; the possible-assists chart; by shooter; by chance type; match-by-match running expected vs actual; biggest misses and luckiest goals; compare mode (e.g. Bruno 22-23 vs 25-26, Bruno 22-23 vs KDB 19-20).
+- Size: ~7k assisted shots per season, ~45k rows for six seasons, a few MB embedded. Needs per-shot data for every season in the window (league-wide pulls + Opta backfill). The creation boards and the xA-based luck board can run earlier on FotMob season totals.
+
+### Shooter adjustment (not built)
+
+Nothing is shooter-adjusted yet; the "by shooter" tables are descriptive. Plan: each shooter's goals vs xG on ALL their shots, from other seasons only (leave-season-out), shrunk heavily; headers/set pieces separate from open-play footed shots; then logit(p) = logit(xG) + shooter effect per shot and rerun the distribution. 2014-15..2024-25 can be done now on the Understat archive. For 25-26, using Understat history would mix xG models, so the Opta backfill is the clean route.
+
+### Bayesian layer (planned)
+
+So far everything is "how surprising is the data if p = xG". The Bayesian part: logit P(goal) = logit(xG) + a_creator + b_shooter (+ situation + game state + keeper), a ~ N(0, τ²). Empirical Bayes τ = variance of (A − E) across player-seasons minus the chance variance (from the Poisson-binomial). Gives a "+X skill, +Y luck" split, pools a player's seasons (22-23 −7 and 25-26 +7 roughly cancel → evidence for luck), shrinks shooters (Casemiro), handles the winner's curse (record holders shrink hardest), allows uncertain xG/calibration, and gives a posterior predictive for next season (Bruno 26-27 so far: 4 assists from 3.38 xA per FPL). Same "how much of the spread is real" question as team luck vs planned. A numpy grid approximation is enough; no scipy needed.
+
+### Where each statistical method is used
+
+Used so far:
+- Poisson-binomial (exact DP): `src/xg_assisted.py` `poisson_binomial`, reused by `src/commentary_xga.py`; Bruno's Understat seasons, 25-26 join, set-piece split, KDB 19-20.
+- Binomial bound (season xA spread evenly over chances created) and Poisson approximation: FotMob season totals (22-23, 24-25, 25-26).
+- Tail probabilities P(<=), P(>=): every reported result.
+- Calibration by ratio: FotMob xA/assists; Understat assisted goals/xGA.
+- Conditioning comparison (xA bands vs "6 assists"): 24-25 selection-effect check.
+- Descriptive breakdowns (by shooter, by chance type).
+- Record linkage: `src/commentary_xga.py` `join()` (kickoff → shooter + minute, one-to-one, best match first).
+
+Planned: possession-level probabilities (all distributions, esp. set pieces); mid-p and z-scores (luck board); funnel plots; empirical Bayes τ (conversion board, luck share); hierarchical logistic creator + shooter + situation + game state (shooter adjustment, Casemiro, skill/luck split); leave-season-out shooter priors; split-half/year-to-year reliability (persistence, adaptive qualifiers); rank simulation (all boards); multiple-comparison accounting (luck board, set-piece finding); out-of-sample validation (set pieces); posterior predictive checks (validation, forecasts); two-way fixed effects (AKM-style cross-check).
+
+### Next steps (priority order)
+
+1. Cheap checks on cached data: set-piece hand check and delivery type, leave-one-out Casemiro, Utd set pieces from other takers, possession units, Casemiro's Understat set-piece headers.
+2. League-wide 2025-26 via `src/commentary_xga.py` (~760 requests, ~25–30 min): calibration overall and by situation, first leaderboards, shooter data; also verify the 32 big chances claim.
+3. Opta backfill 2021-22..2024-25 (~1,500 matches, ~1.5 h): one consistent dataset, persistence, out-of-sample set-piece test. First check whether FotMob has 19-20/20-21 shot maps.
+4. Bayesian model: empirical Bayes first (can start now on the Understat archive), then the full model on Opta data.
+5. Write-up: shareable leaderboard and player-view page.
+
+Optional: Portugal via StatsBomb (Euro 2020, WC 2022, Euro 2024); 2026-27 from the couch site (the commentary method covers it anyway). No longer needed for this study: the 5-league FotMob scraper (PL only is enough) and pyreadr (the pure-Python reader works).
+
+## Data sources (reachability checked from the server 2026-12-11)
+
+- **Pulselive (premierleague.com API): works**, needs header `Origin: https://www.premierleague.com`. compSeasons: `/football/competitions/1/compseasons` (2026-27 = 841, 2025-26 = 777, 2024-25 = 719, 2023-24 = 578, 2022-23 = 489). Fixtures: `/football/fixtures?comps=1&compSeasons=777&teams=12&statuses=C&pageSize=60` (Man Utd = 12). **Commentary: `/football/fixtures/{id}/textstream/EN?pageSize=1000`**: this is Opta's text feed, and every attempt (goal, miss, saved, blocked, post) names the assister ("Assisted by X with a cross / following a corner / ..."). No xG. Join to FotMob shot maps by kickoff time (±36h), then shooter + minute (±2). That gives xG-assisted for any season. `src/commentary_xga.py <season> <team> <player>` does this; raw pages are cached in data/raw/ (gitignored). GOTCHA: pair fixtures by kickoff time, not team names ("Manchester United" shares a word with "Manchester City"). Utd 25-26: 1,027 of 1,038 attempts joined.
 - **Understat live: DOWN.** Every URL (pages and the getLeagueData/getMatchData AJAX endpoints) returns the same "We will come back soon" placeholder with HTTP 200.
-- **Understat archive: available.** GitHub release JaseZiv/worldfootballR_data tag `understat_shots`: epl_shot_data.rds (29MB, updated 2025-09-18), plus La Liga, Bundesliga, Serie A, Ligue 1, RFPL. Shot-level with player_assisted per the worldfootballR docs. Checked by scanning the file: shots dated 2014-08-16 to 2025-09-14, so full seasons 2014-15 through 2024-25 plus the first ~4 gameweeks of 2025-26 (the scrape stopped when Understat went down). Columns: id, minute, result, xG, player, h_a, player_id, situation, season, shotType, match_id, home_team, away_team, home_goals, away_goals, date, player_assisted, lastAction. It's an uncompressed R .rds file (XDR, version 2). The server has no R and no pyreadr; installing pyreadr needs the user's OK (shared server), or write a small pure-Python reader.
-- **Reading it:** `src/rds.py` is a pure-Python .rds reader (no installs). `src/xg_assisted.py <rds> "<player>"` prints xG-assisted per season with exact Poisson-binomial odds. Run without `python3 -I` (it imports the sibling module). Understat league calibration (assisted goals / xG-assisted): 19-20 0.90, 20-21 0.94, 21-22 0.95, 22-23 0.88, 23-24 0.91, 24-25 0.88; Understat xG runs high on assisted shots.
-- **Bruno, xG-assisted (Understat, calibrated per season):** 19-20 (half season) 7 vs 2.5 expected (P>= 0.6%); 20-21 12 vs 10.8; 21-22 6 vs 8.4; **22-23 8 vs 15.2 (P<= 1.6%; raw 17.3 xGA, P<= 0.3%)**; 23-24 8 vs 12.0 (P<= 12%); 24-25 10 vs 9.0. In 22-23 the pass-based FotMob xA (10.7) made it look mild, but his passes produced 17.3 xG of shots: the shortfall is in teammates' finishing, not chance creation. It was spread across shooters (Rashford 6 from 7.2, Antony 0 from 1.9, Martial 0 from 1.8, Casemiro, Eriksen, Dalot), not one player.
-- **Record seasons vs xG-assisted (Understat, 2014-15..2024-25):** KDB 19-20 20 assists vs 20.6 xGA (133 shots; P(>=20) 39% calibrated): no luck, all chance quality (Agüero 6 from 3.5, Sterling 5 from 5.0, Jesus 3 from 4.3). Biggest luck among top seasons: Fàbregas 14-15 18 vs 10.1, Sané 17-18 15 vs 9.0. Compared with Bruno 25-26 (21 vs 14.2, about 1 in 30): a stacked team raises the EXPECTED total (better chances); Bruno's record needed about +7 of conversion on top. The models differ (Understat vs Opta/FotMob xG); for a like-for-like comparison, run the commentary method on City 19-20.
-- **Coverage gap for per-shot assister data:** most of 2025-26 has no source (Understat stops at GW4, couch site is 2026-27 only). FotMob season totals still cover 2025-26 for the xA layer.
-- **FPL API: works.** fantasy.premierleague.com/api/bootstrap-static/ → elements with assists, expected_assists, expected_goals, minutes, creativity (current season). History back to 2016-17 in GitHub repo vaastav/Fantasy-Premier-League (data/<season>/); expected_* fields exist only from 2022-23. FPL xA is Opta, the same provider as FotMob: good for checking our scrape, not an independent model. FPL assists use FPL rules (they include rebounds and won pens), which differ from Opta assists.
-- **StatsBomb open data: works** (raw.githubusercontent.com). Full events with key_pass_id linking passes to shots. Relevant: Euro 2020, WC 2022, Euro 2024 (Bruno with Portugal), PL 2015-16 and 2003-04.
-- **couch-pl-match-database.bubblyglobe19.chatgpt.site (checked 2026-12-11):** someone's ChatGPT-hosted app serving **Opta-style event data for PL 2026-27, GW1–14 (140 matches, ~1,460 events each)**. Endpoints: GET /api/catalog (match list + 117 column names), GET /api/events/{matchId} (rows are arrays in column order, ~1MB per match), plus /api/leaders, /api/reports, POST /api/pass-map (has CSV export), /api/passing-partners, /api/pitch-map, /api/game-state/*. Columns: x/y/x2/y2, Receiver, keypass (=210 on the pass before a shot, i.e. Opta qualifier), bigchance (=214), Shot, XGTOT (per-shot xG, model unknown), rough xg1–4, possession/sequence fields, game_state, Opta-style Qualifier columns. **Has the pass→shot link FotMob lacks**, but only for the current season. Validation: scores match football-data for all 126 comparable matches; Spurs 1-1 Arsenal has 23 shots = 13+10 in football-data; rosters agree with FPL. Unknown owner and provenance (looks like a rehosted Opta feed), so ask before bulk-pulling, and pace requests.
-- **Pulselive (premierleague.com API): works**, needs header `Origin: https://www.premierleague.com`. compSeasons: `/football/competitions/1/compseasons` (2026-27 = 841, 2025-26 = 777, 2024-25 = 719). Fixtures: `/football/fixtures?comps=1&compSeasons=777&teams=12&statuses=C&pageSize=60` (Man Utd = 12). **Commentary: `/football/fixtures/{id}/textstream/EN?pageSize=1000`**: this is Opta's text feed, and every attempt (goal, miss, saved, blocked, post) names the assister ("Assisted by X with a cross"). No xG. Join to FotMob shot maps by kickoff time (±36h) and then shooter + minute (±2) → xG-assisted for any season. `src/commentary_xga.py` does this; raw pages are cached in data/raw/ (gitignored). GOTCHA: pair fixtures by kickoff time, not team names ("Manchester United" shares a word with "Manchester City").
-- **Bruno 2025-26 xG-assisted (Opta commentary + FotMob xG):** 1,027 of 1,038 Utd-match attempts joined. 138 shots assisted (Opta: 136 chances created), xG-assisted 14.22, 21 assists. Exact P(>=21) = 3.3% (~1 in 30). Not yet calibrated: FotMob xG on assisted shots league-wide is unknown (Understat's runs ~0.9), which needs all 380 matches. By shooter: Casemiro 6 from 2.37 xG (+3.6), Sesko 4 from 2.49, Mount 2 from 0.53, Dorgu 2 from 0.75; Mbeumo 2 from 2.95 (-0.95).
-- **Bruno 2025-26 by chance type (commentary tag after "Assisted by"):** open play 10 assists from 11.1 xG (P(>=10) 70%, normal). **Set pieces (corners + set piece/free kick): 11 assists from 3.09 xG on 25 shots, P(>=11) ≈ 2.7e-5 (~1 in 37,000)**; Casemiro 6 from 1.5 xG. Odds that extreme point to xG mispricing his set-piece deliveries (the model doesn't see delivery or marking), i.e. "planned" rather than luck. This ties to the luck-vs-planned Step 3 and the 2025-26 set-piece boom. To check: league-wide set-piece goals vs xG in 2025-26 (needs all 380 matches), cross-check the commentary tags against FotMob's `situation` field, and see whether Bruno's set-piece overperformance repeats in other seasons.
+- **Understat archive: available.** GitHub release JaseZiv/worldfootballR_data tag `understat_shots`: epl_shot_data.rds (29MB, updated 2025-09-18), plus La Liga, Bundesliga, Serie A, Ligue 1, RFPL. Shots dated 2014-08-16 to 2025-09-14: full seasons 2014-15 to 2024-25 plus the first ~4 gameweeks of 2025-26. Columns: league, id, minute, result, X, Y, xG, player, h_a, player_id, situation, season (start year), shotType, match_id, home_team, away_team, home_goals, away_goals, date, player_assisted, lastAction. An uncompressed R .rds file (XDR v2). Read it with `src/rds.py` (pure Python, no installs; handles Latin-1 names). `src/xg_assisted.py <rds> "<player>"` prints xG-assisted per season with exact odds. Run both without `python3 -I` (sibling imports). Local copy currently in the session scratchpad; re-download from the release URL if missing.
+- **FPL API: works.** fantasy.premierleague.com/api/bootstrap-static/ → elements with assists, expected_assists, expected_goals, minutes, creativity (current season). History back to 2016-17 in GitHub repo vaastav/Fantasy-Premier-League (data/<season>/); expected_* fields only from 2022-23. FPL xA is Opta (same as FotMob): a scrape check, not an independent model. FPL assists use FPL rules (rebounds, won pens). Also olbauday/FPL-Core-Insights (data/2024-2025..2026-2027, playerstats.csv).
+- **StatsBomb open data: works** (raw.githubusercontent.com). Full events with key_pass_id. Relevant: Euro 2020, WC 2022, Euro 2024 (Bruno with Portugal), PL 2015-16 and 2003-04.
+- **couch-pl-match-database.bubblyglobe19.chatgpt.site:** someone's ChatGPT-hosted app serving **Opta-style event data for PL 2026-27, GW1–14 (140 matches, ~1,460 events each)**, plus UCL. Endpoints: GET /api/catalog (match list + 117 column names), GET /api/events/{matchId} (rows are arrays in column order, ~1MB per match), /api/leaders, /api/reports, POST /api/pass-map (CSV export), /api/passing-partners, /api/pitch-map, /api/game-state/*. Columns: x/y/x2/y2, Receiver, keypass (=210, Opta qualifier), bigchance (=214), Shot, XGTOT (per-shot xG, model unknown), rough xg1–4, possession/sequence fields, game_state, Settled/Transition, Opta-style Qualifier columns. Only 2026-27. Validated: scores match football-data for all 126 comparable matches; Spurs 1-1 Arsenal 23 shots = 13+10; rosters agree with FPL. Unknown owner and provenance (looks like a rehosted Opta feed), so ask before bulk-pulling, and pace requests.
 - **football-data.co.uk: works** (redirects; use -L). Results, shots, odds; no xG/xA.
-- **Blocked (403):** FBref, Sofascore API, WhoScored.
+- **Blocked (403):** FBref, Sofascore API, WhoScored (Cloudflare bot protection; not worth circumventing).
 
 ## FotMob scraping
 
-Tested 2026-12-11 for the this project. Use only the stdlib (urllib + re + json + gzip); the laptop's brew python3 has no pandas.
+Tested 2026-12-11. Use only the stdlib (urllib + re + json + gzip). The server has numpy 1.24 and pandas 1.5 (Python 3.8), no scipy.
 
 - **The API is blocked:** /api/data/* returns 401 without a signed x-mas header. Don't bother with it.
 - **Works:** fetch the HTML with a browser User-Agent and parse `<script id="__NEXT_DATA__">` JSON → props.pageProps. GOTCHA: the tag carries extra attributes (`type=... crossorigin="anonymous"`), so match `<script id="__NEXT_DATA__"[^>]*>`.
-- **Fixtures:** `https://www.fotmob.com/leagues/{id}/matches/{slug}?season=2021-2022` → pageProps.fixtures.allMatches (id, home/away name, status.utcTime, status.scoreStr). League IDs: PL 47, Europa League 73. Typical IDs to verify: LaLiga 87, Bundesliga 54, Serie A 55, Ligue 1 53.
+- **Fixtures:** `https://www.fotmob.com/leagues/{id}/matches/{slug}?season=2021-2022` → pageProps.fixtures.allMatches (id, home/away name and id, status.utcTime, status.finished, status.scoreStr). League IDs: PL 47, Europa League 73. Typical IDs to verify: LaLiga 87, Bundesliga 54, Serie A 55, Ligue 1 53. Man Utd team id 10260.
 - **Match:** use `https://www.fotmob.com/match/{matchId}`. GOTCHA: the fixture pageUrl `/matches/team-vs-team/{code}#id` is shared by all meetings of that pair, and the #fragment isn't sent, so it returns the MOST RECENT meeting (a ?matchId= query also fails).
-- **Shots:** pageProps.content.shotmap.shots: x, y, min, minAdded, period, teamId, playerId, eventType (Goal/Miss/AttemptSaved/Post), isBlocked, isOnTarget, expectedGoals, expectedGoalsOnTarget, shotType (RightFoot/LeftFoot/Header), situation (RegularPlay, FastBreak, SetPiece, FromCorner, FreeKick, ThrowInSetPiece, Penalty), goalCrossedY/Z, isSavedOffLine, keeperId, isOwnGoal.
+- **Shots:** pageProps.content.shotmap.shots: x, y, min, minAdded, period, teamId, playerId, playerName, eventType (Goal/Miss/AttemptSaved/Post), isBlocked, isOnTarget, expectedGoals, expectedGoalsOnTarget, shotType (RightFoot/LeftFoot/Header), situation (RegularPlay, FastBreak, SetPiece, FromCorner, FreeKick, ThrowInSetPiece, Penalty), goalCrossedY/Z, isSavedOffLine, keeperId, isOwnGoal.
 - GOTCHA: isOnTarget is TRUE for blocked shots. Real on target = isOnTarget and not isBlocked.
-- **No pass→shot link (checked 2026-12-11):** shot objects have no assister/key-pass field, and the per-player `playerStats[id].shotmap` is just that player's own shots. Only goals carry the assister (matchFacts.events: assistPlayerId, assistStr). So xG-assisted for missed shots is NOT available from FotMob; use Understat archives (shots have an assisting-player field) for that layer.
-- **playerStats per player per match:** sections top_stats/attack/defense/duels. Top stats include Goals, Assists, xG, xGOT, xA, xG+xA, Chances created, Big chances created, Total shots, Accurate passes, FotMob rating, Minutes. Attack: touches, touches in box, dribbles, crosses, long balls, npxG. Keys are display names; each stat is {value, type[, total]}.
-- **Season stat lists (works, no auth):** the league stats page `https://www.fotmob.com/leagues/47/stats/premier-league?season=2024-2025` → pageProps.stats.players/teams, each with a `fetchAllUrl` like `https://data.fotmob.com/stats/47/season/23685/expected_assists.json` (season id differs per season). JSON → TopLists[0].StatList: every player with a nonzero value (ParticipantName, ParticiantId [sic], TeamId, StatValue, SubStatValue, MinutesPlayed, MatchesPlayed). Stat names: goal_assist, expected_assists (SubStatValue = assists), expected_goals, total_att_assist (chances created), expected_goals_team. Values are rounded to 0.1.
-- **xA calibration, PL 2024-25 (checked 2026-12-11):** goals 1115, team xG 1098 (xG is calibrated). Assists 804 (72% of goals). Sum of xA 716, so xA/assists = 0.89: FotMob/Opta xA runs ~11% below actual assists league-wide. Rescale xA (or compare against peers) before calling anyone lucky or unlucky. Bruno 24-25: xA 8.0, assists 10, 91 chances created; about +1 after rescaling. One match (Utd 4-1 Newcastle 21-22) showed a much bigger gap (team xA 0.92 vs 3 assists), which was single-match noise. Still to check: whether the 0.89 ratio is stable across seasons.
-- **PL 2025-26 (FotMob season id 27110):** goals 1045, assists 690 (66% of goals), xA 686, so xA/assists = 0.99. The ratio is NOT stable across seasons (0.89 in 24-25): calibrate per season, never with a flat factor. **Bruno 25-26: 21 assists (PL single-season record), xA 12.3, 136 chances created, 3066 mins, 35 matches.** Season-total binomial bound: P(>=21 | 12.3 xA over 136 chances) ≈ 1.1% (~1 in 92; Poisson 1.5%); the exact value is smaller. 2025-26 has no per-shot assister source (Understat stops at GW4; couch site is 2026-27 PL+UCL only), so FotMob is the only source for that season.
-- **PL 2022-23 (season id 17664):** goals 1084, assists 727, xA 670, xA/assists 0.92. **Bruno 22-23: 8 assists, xA 10.7 (3rd in league), 119 chances.** P(<=8) ≈ 25% raw, 17% calibrated (season-total binomial). 2nd-largest shortfall among players with xA >= 5 (Trippier 7 vs 11.8 was 1st). It's the opposite direction to 25-26 but far smaller: about -3 vs +9.
-- **Other content:** matchFacts.events (Goal w/ assist + newScore, Card, Substitution, AddedTime, Half), stats, playerStats (~120KB, fields not yet inspected), lineup, momentum (EMPTY/false for 2021 matches), general, header (teams, scores). Drop liveticker/buzz/h2h/table when storing.
-- **Coverage:** shot maps with xG confirmed for 2021-22 (Man Utd 4-1 Newcastle, id 3609966). Older seasons are untested.
+- **No pass→shot link:** shot objects have no assister/key-pass field, and `playerStats[id].shotmap` is just that player's own shots. Only goals carry the assister (matchFacts.events: assistPlayerId, assistStr). For xG-assisted, join to the Pulselive commentary (above) or use the Understat archive.
+- **playerStats per player per match:** sections top_stats/attack/defense/duels (some players lack top_stats). Top stats include Goals, Assists, xG, xGOT, xA, xG+xA, Chances created, Big chances created, Total shots, Accurate passes, FotMob rating, Minutes. Attack: touches, touches in box, dribbles, crosses, long balls, npxG. Keys are display names; each stat is {value, type[, total]}.
+- **Season stat lists (works, no auth):** the league stats page `https://www.fotmob.com/leagues/47/stats/premier-league?season=2024-2025` → pageProps.stats.players/teams, each with a `fetchAllUrl` like `https://data.fotmob.com/stats/47/season/23685/expected_assists.json`. Season ids: 22-23 17664, 24-25 23685, 25-26 27110. JSON → TopLists[0].StatList: every player with a nonzero value (ParticipantName, ParticiantId [sic], TeamId, StatValue, SubStatValue, MinutesPlayed, MatchesPlayed). Stat names: goal_assist, expected_assists (SubStatValue = assists), expected_goals, total_att_assist (chances created), expected_goals_team. Values are rounded to 0.1. The page's table gives league goals.
+- **League totals:** 22-23 goals 1084, assists 727, xA 670; 24-25 goals 1115, team xG 1098, assists 804, xA 716; 25-26 goals 1045, assists 690, xA 686.
+- **Other content:** matchFacts.events (Goal w/ assist + newScore, Card, Substitution, AddedTime, Half), stats, lineup, momentum (EMPTY/false for 2021 matches), general, header (teams, scores). Drop liveticker/buzz/h2h/table when storing.
+- **Coverage:** shot maps with xG confirmed for 2021-22 (Man Utd 4-1 Newcastle, id 3609966) and all of Utd's 25-26. Seasons before 2021-22 are untested.
 - **Size:** a full page is ~1MB. Store a trimmed gzip JSON per match.
-- **Planned scraper (not built):** 5 leagues × 2021-22..2026-27 ≈ 10.5k matches, ~1.5s/request + jitter, retries/backoff, skip if cached, raw JSON per match. To run on a server, not the laptop.
