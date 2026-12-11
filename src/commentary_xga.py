@@ -89,7 +89,8 @@ def commentary_attempts(fixture_id):
         base, _, added = label.partition("+")
         a = ASSIST.search(text)
         out.append(dict(minute=int(base) + int(added or 0), shooter=m.group(1), team=m.group(2),
-                        assister=a.group(1) if a else None, outcome=OUTCOME[kind], text=text))
+                        assister=a.group(1) if a else None, how=text[a.end(1):].strip(" .") if a else None,
+                        outcome=OUTCOME[kind], text=text))
     return out
 
 
@@ -121,7 +122,8 @@ def fotmob_shots(match_id):
             continue
         outcome = "Blocked" if s["isBlocked"] else {"Goal": "Goal", "Miss": "Miss", "Post": "Post", "AttemptSaved": "Saved"}.get(s["eventType"], s["eventType"])
         out.append(dict(minute=s["min"] + (s.get("minAdded") or 0), alt_minute=s["min"], shooter=s["playerName"],
-                        team=names.get(s["teamId"], ""), xg=s["expectedGoals"] or 0.0, outcome=outcome))
+                        team=names.get(s["teamId"], ""), xg=s["expectedGoals"] or 0.0, outcome=outcome,
+                        xgot=s.get("expectedGoalsOnTarget"), situation=s.get("situation"), shot_type=s.get("shotType")))
     return pp["header"]["teams"], out
 
 

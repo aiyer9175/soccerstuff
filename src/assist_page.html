@@ -1,0 +1,398 @@
+<title>Assist Odds</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: control strip on top; leaderboard (left) beside a sticky player panel (right); one column on phones. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #0f1419;
+  --ink-2: #47515d;
+  --muted: #7b8591;
+  --line: #dfe4ea;
+  --line-soft: #edf0f3;
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --hot: #fbe3d8;
+  --hot-ink: #9a3a12;
+  --cold: #dbe8f8;
+  --cold-ink: #1c5cab;
+  --sel: #eaf2fc;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --surface: #1a1e23; --ink: #eef1f4; --ink-2: #b8c0c9; --muted: #8a939d;
+    --line: #2c333b; --line-soft: #232930; --s1: #3987e5; --s2: #d95926;
+    --hot: #46261a; --hot-ink: #f4a582; --cold: #1b2f48; --cold-ink: #8fbdf2; --sel: #1d2a3a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #1a1e23; --ink: #eef1f4; --ink-2: #b8c0c9; --muted: #8a939d;
+  --line: #2c333b; --line-soft: #232930; --s1: #3987e5; --s2: #d95926;
+  --hot: #46261a; --hot-ink: #f4a582; --cold: #1b2f48; --cold-ink: #8fbdf2; --sel: #1d2a3a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 14px/1.5 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: grid; gap: 4px; }
+h1 { font: 700 34px/1 var(--display); letter-spacing: .01em; margin: 0; text-wrap: balance; }
+.lede { color: var(--ink-2); margin: 0; max-width: 72ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.ctl { display: grid; gap: 4px; }
+.ctl > label, .ctl > .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+select, input[type=text], input[type=number] {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0;
+}
+input[type=number] { width: 72px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; color: var(--ink-2); background: var(--bg); border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+button:focus-visible, select:focus-visible, input:focus-visible, tr:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.panel { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+@media (max-width: 900px) { .panel { position: static; } }
+.boardhead { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+h2 { font: 600 22px/1.1 var(--display); margin: 0; letter-spacing: .01em; }
+.boarddesc { color: var(--ink-2); font-size: 13px; margin: 0 0 10px; }
+.tablewrap { overflow-x: auto; max-height: 640px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--surface); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th.l, td.l { text-align: left; }
+th.sorted { color: var(--ink); }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--line-soft); }
+tbody tr.sel { background: var(--sel); }
+td.rank { color: var(--muted); width: 28px; }
+td .team { display: block; color: var(--muted); font-size: 12px; }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.pill.hot { background: var(--hot); color: var(--hot-ink); }
+.pill.cold { background: var(--cold); color: var(--cold-ink); }
+.pill.mid { color: var(--ink-2); }
+.foot { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+.ph { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
+.ph .who { font: 700 28px/1 var(--display); }
+.ph .sub { color: var(--muted); font-size: 13px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 6px; }
+@media (max-width: 480px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { border-top: 2px solid var(--line); padding-top: 6px; }
+.stat .v { font: 600 26px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.verdict { margin: 6px 0 4px; color: var(--ink-2); }
+.verdict strong { color: var(--ink); }
+.chart { position: relative; margin-top: 8px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--muted); font: 11px var(--body); }
+.chart .lbl { fill: var(--ink); font-weight: 600; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; padding: 6px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -100%); font-variant-numeric: tabular-nums; }
+.cmp { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.clear { font: inherit; font-size: 13px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.cmp label { font-size: 12px; color: var(--muted); }
+h3 { font: 600 16px/1.2 var(--display); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 6px; color: var(--ink-2); }
+.mini td, .mini th { padding: 4px 6px; }
+details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
+.method { color: var(--ink-2); font-size: 13px; max-width: 80ch; }
+.method p { margin: 6px 0; }
+.empty { color: var(--muted); padding: 24px 0; text-align: center; }
+@media (prefers-reduced-motion: no-preference) { tbody tr { transition: background .12s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Assist Odds</h1>
+    <p class="lede">Every Premier League chance a player created, treated as a coin flip weighted by the shot's xG. The chart shows how likely each assist total was, and where the real total landed.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Filters">
+    <div class="ctl"><label for="f-season">Seasons</label><select id="f-season"></select></div>
+    <div class="ctl"><span class="lab">Situation</span>
+      <div class="seg" id="f-sit"><button data-v="all">All</button><button data-v="open">Open play</button><button data-v="sp">Set pieces</button></div></div>
+    <div class="ctl"><span class="lab">xG basis</span>
+      <div class="seg" id="f-basis"><button data-v="raw">Raw</button><button data-v="cal">Calibrated</button></div></div>
+    <div class="ctl"><label for="f-team">Team</label><select id="f-team"></select></div>
+    <div class="ctl"><label for="f-min">Min chances</label><input id="f-min" type="number" min="1" step="1"></div>
+    <div class="ctl"><label for="f-player">Find player</label><input id="f-player" type="text" list="players" placeholder="Type a name"></div>
+    <datalist id="players"></datalist>
+  </div>
+
+  <div class="main">
+    <section class="card" aria-labelledby="board-title">
+      <div class="boardhead">
+        <h2 id="board-title">Leaderboard</h2>
+        <div class="seg" id="f-board">
+          <button data-v="lucky">Luckiest</button><button data-v="unlucky">Unluckiest</button><button data-v="size">Most above xG</button><button data-v="conv">Conversion</button><button data-v="create">Creation</button>
+        </div>
+      </div>
+      <p class="boarddesc" id="board-desc"></p>
+      <div class="tablewrap"><table id="board"><thead></thead><tbody></tbody></table></div>
+      <p class="foot" id="board-foot"></p>
+    </section>
+
+    <section class="card panel" id="panel" aria-live="polite"></section>
+  </div>
+
+  <section class="card method">
+    <h2>How this works</h2>
+    <p>Opta's commentary names the passer on every attempt. Each attempt is matched to the same shot on FotMob, which carries the xG. A player's assist total is then the sum of independent chances with probability equal to each shot's xG, so the full distribution is exact (Poisson-binomial), computed live for whatever filters are set.</p>
+    <p><strong>Calibrated</strong> rescales xG so that, within each season and situation, assisted shots league-wide produce as many goals as xG predicts. <strong>Set pieces</strong> are chances Opta tags as following a corner, free kick or set-piece situation. Odds such as "1 in 30" are the chance of a total at least this high (or this low). With hundreds of players on the board, a few long shots are expected; the note under the luck boards gives that count.</p>
+    <p>Not yet included: shooter adjustment (a great finisher makes his creators look lucky), shrinkage toward the league, and possession-level grouping of rebounds. Assists here are Opta's, which can differ slightly from the official Premier League count.</p>
+  </section>
+</div>
+
+<script>
+const D = __DATA__;
+const $ = s => document.querySelector(s);
+const S = { season: "all", sit: "all", basis: "raw", team: "all", minN: null, board: "lucky", sel: null, cmp: null };
+
+// --- data ---------------------------------------------------------------------
+const SH = D.shots.map(r => ({ s: r[0], f: r[1], t: r[2], a: r[3], sh: r[4], xg: r[5] / 1e4, g: r[6], sp: r[7], how: r[8] }));
+const playerId = Object.fromEntries(D.players.map((n, i) => [n, i]));
+
+// calibration factor per season x situation, from every assisted shot that season
+const CAL = {};
+for (const x of SH) { const k = x.s + ":" + x.sp; (CAL[k] ||= { xg: 0, g: 0 }).xg += x.xg; CAL[k].g += x.g; }
+const calFactor = (s, sp) => { const c = CAL[s + ":" + sp]; return c && c.xg ? c.g / c.xg : 1; };
+const prob = x => S.basis === "cal" ? Math.min(0.99, x.xg * calFactor(x.s, x.sp)) : x.xg;
+
+function seasonCount() { return S.season === "all" ? D.seasons.length : 1; }
+function inWindow(x, ignoreTeam) {
+  if (S.season !== "all" && x.s !== +S.season) return false;
+  if (S.sit === "open" && x.sp) return false;
+  if (S.sit === "sp" && !x.sp) return false;
+  if (!ignoreTeam && S.team !== "all" && x.t !== +S.team) return false;
+  return true;
+}
+
+function poissonBinomial(ps) {
+  let pmf = new Float64Array([1]);
+  for (const p of ps) {
+    const nx = new Float64Array(pmf.length + 1);
+    for (let k = 0; k < pmf.length; k++) { nx[k] += pmf[k] * (1 - p); nx[k + 1] += pmf[k] * p; }
+    pmf = nx;
+  }
+  return pmf;
+}
+
+function summarize(shots) {
+  const ps = shots.map(prob), a = shots.reduce((t, x) => t + x.g, 0);
+  const pmf = poissonBinomial(ps);
+  let below = 0; for (let k = 0; k < a; k++) below += pmf[k];
+  const at = pmf[a] || 0, xga = ps.reduce((t, p) => t + p, 0), v = ps.reduce((t, p) => t + p * (1 - p), 0);
+  return { n: shots.length, a, xga, sd: Math.sqrt(v), pmf, pLe: below + at, pGe: 1 - below, mid: below + at / 2 };
+}
+
+function groupByPlayer(ignoreTeam) {
+  const m = new Map();
+  for (const x of SH) if (inWindow(x, ignoreTeam)) { if (!m.has(x.a)) m.set(x.a, []); m.get(x.a).push(x); }
+  return m;
+}
+function teamsOf(shots) {
+  const c = new Map(); for (const x of shots) c.set(x.t, (c.get(x.t) || 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => D.teams[t]).join(" / ");
+}
+
+// --- formatting ---------------------------------------------------------------
+const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2);
+const pct = p => p >= 0.995 ? ">99%" : p < 0.001 ? "<0.1%" : p < 0.1 ? (p * 100).toFixed(1) + "%" : Math.round(p * 100) + "%";
+function oneIn(p) {
+  if (p >= 0.5) return "—";
+  const n = 1 / p, mag = Math.pow(10, Math.floor(Math.log10(n)) - 1);
+  return "1 in " + (n < 10 ? n.toFixed(1) : (Math.round(n / mag) * mag).toLocaleString("en-US"));
+}
+function luckPill(r) {
+  if (r.mid >= 0.95) return `<span class="pill hot">${oneIn(r.pGe)} high</span>`;
+  if (r.mid <= 0.05) return `<span class="pill cold">${oneIn(r.pLe)} low</span>`;
+  return `<span class="pill mid">${pct(r.mid)} pctl</span>`;
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// --- leaderboard --------------------------------------------------------------
+const BOARDS = {
+  lucky:   { desc: "Totals furthest above what the chances predict, ranked by how unlikely they were.", key: r => r.pGe, asc: true, col: "odds" },
+  unlucky: { desc: "Totals furthest below what the chances predict, ranked by how unlikely they were.", key: r => r.pLe, asc: true, col: "odds" },
+  size:    { desc: "Assists minus xG-assisted. Big samples can run far ahead of xG without being unusual.", key: r => r.a - r.xga, asc: false, col: "diff" },
+  conv:    { desc: "Assists per unit of xG-assisted. Small samples swing hardest, so check the odds column.", key: r => r.a / r.xga, asc: false, col: "conv" },
+  create:  { desc: "Total xG-assisted: the quality and volume of chances created, before anyone shoots.", key: r => r.xga, asc: false, col: "xga" },
+};
+
+function defaultMin() { return 25 * seasonCount(); }
+
+function rows() {
+  const out = [];
+  for (const [a, shots] of groupByPlayer(false)) {
+    if (shots.length < S.minN) continue;
+    out.push({ id: a, name: D.players[a], team: teamsOf(shots), ...summarize(shots) });
+  }
+  return out;
+}
+
+function renderBoard() {
+  const b = BOARDS[S.board], all = rows();
+  all.sort((x, y) => b.asc ? b.key(x) - b.key(y) : b.key(y) - b.key(x));
+  const head = [["#", "l rank"], ["Player", "l"], ["Chances", ""], ["xGA", "xga"], ["Ast", ""], ["+/−", "diff"], ["Ast/xGA", "conv"], ["Odds", "odds"]];
+  $("#board thead").innerHTML = "<tr>" + head.map(([h, c]) => `<th class="${c.includes("l") ? "l" : ""} ${c.includes(b.col) ? "sorted" : ""}">${h}</th>`).join("") + "</tr>";
+  $("#board-desc").textContent = b.desc;
+  const tb = $("#board tbody");
+  if (!all.length) { tb.innerHTML = `<tr><td colspan="8" class="empty">No player has ${S.minN}+ chances with these filters. Lower the minimum.</td></tr>`; }
+  else tb.innerHTML = all.map((r, i) => `<tr tabindex="0" data-id="${r.id}" class="${r.id === S.sel ? "sel" : ""}">
+      <td class="l rank">${i + 1}</td><td class="l">${esc(r.name)}<span class="team">${esc(r.team)}</span></td>
+      <td>${r.n}</td><td>${f1(r.xga)}</td><td>${r.a}</td><td>${(r.a - r.xga >= 0 ? "+" : "−") + f1(Math.abs(r.a - r.xga))}</td>
+      <td>${r.xga ? f2(r.a / r.xga) : "—"}</td><td>${luckPill(r)}</td></tr>`).join("");
+  let foot = `${all.length} players with at least ${S.minN} chances created.`;
+  if ((S.board === "lucky" || S.board === "unlucky") && all.length) {
+    const p = b.key(all[0]), exp = all.length * p;
+    foot += ` At odds of ${oneIn(p)}, about ${exp < 0.1 ? exp.toFixed(2) : f1(exp)} of ${all.length} players would land this far ${S.board === "lucky" ? "above" : "below"} xG by chance alone.`;
+  }
+  $("#board-foot").textContent = foot;
+}
+
+// --- player panel --------------------------------------------------------------
+// the player view ignores the team filter, so a mid-season transfer shows the whole season
+function playerShots(id) { return SH.filter(x => x.a === id && inWindow(x, true)); }
+
+function chart(series) {
+  // series: [{name, sum, color}] ; one or two players
+  const W = 640, H = 250, L = 40, R = 12, T = 26, B = 34;
+  let lo = Infinity, hi = 0, top = 0;
+  for (const s of series) {
+    const pm = s.sum.pmf;
+    for (let k = 0; k < pm.length; k++) if (pm[k] > 5e-4) { lo = Math.min(lo, k); hi = Math.max(hi, k); top = Math.max(top, pm[k]); }
+    lo = Math.min(lo, s.sum.a); hi = Math.max(hi, s.sum.a);
+  }
+  lo = Math.max(0, lo - 1); hi = hi + 1;
+  const n = hi - lo + 1, bw = (W - L - R) / n, x0 = k => L + (k - lo) * bw;
+  const yMax = Math.ceil(top * 100 / 5) * 5 / 100 || 0.05, y = p => T + (H - T - B) * (1 - p / yMax);
+  const step = yMax <= 0.1 ? 0.02 : yMax <= 0.25 ? 0.05 : 0.1;
+  let g = "";
+  for (let v = 0; v <= yMax + 1e-9; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line-soft)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  const xstep = n > 40 ? 5 : n > 20 ? 2 : 1;
+  for (let k = lo; k <= hi; k++) if (k % xstep === 0) g += `<text x="${x0(k) + bw / 2}" y="${H - B + 16}" text-anchor="middle">${k}</text>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">Assists</text>`;
+  const m = series.length, gap = 2, inner = Math.min(24 * m + gap * (m - 1), bw * 0.8), w = (inner - gap * (m - 1)) / m;
+  let bars = "", hits = "";
+  for (let k = lo; k <= hi; k++) {
+    series.forEach((s, j) => {
+      const p = s.sum.pmf[k] || 0, x = x0(k) + (bw - inner) / 2 + j * (w + gap), yy = y(p), h = y(0) - yy;
+      const actual = k === s.sum.a, fill = m === 1 && actual ? "var(--ink)" : s.color, r = Math.min(4, w / 2, h);
+      if (h > 0.5) bars += `<path d="M${x},${y(0)}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + w - r}Q${x + w},${yy} ${x + w},${yy + r}V${y(0)}Z" fill="${fill}"/>`;
+      if (actual) bars += `<path d="M${x + w / 2 - 5},${yy - 12}h10l-5,7z" fill="var(--ink)"/>` + (m === 1 ? `<text class="lbl" x="${x + w / 2}" y="${yy - 16}" text-anchor="middle">Actual ${k}</text>` : "");
+    });
+    hits += `<rect x="${x0(k)}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-k="${k}"/>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Probability of each assist total">${g}<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>${bars}${hits}</svg><div class="tip" hidden></div>`;
+}
+
+function wireTip(el, series) {
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip");
+  svg.addEventListener("mousemove", e => {
+    const k = e.target.dataset && e.target.dataset.k; if (k == null) { tip.hidden = true; return; }
+    const kk = +k, box = el.getBoundingClientRect(), r = e.target.getBoundingClientRect();
+    tip.innerHTML = series.map(s => {
+      const pm = s.sum.pmf; let ge = 0; for (let i = kk; i < pm.length; i++) ge += pm[i];
+      return `${series.length > 1 ? esc(s.name) + ": " : ""}${kk} assists ${pct(pm[kk] || 0)} · ${kk}+ ${pct(ge)}`;
+    }).join("<br>");
+    tip.style.left = (r.left + r.width / 2 - box.left) + "px"; tip.style.top = (r.top - box.top) + "px"; tip.hidden = false;
+  });
+  svg.addEventListener("mouseleave", () => tip.hidden = true);
+}
+
+function verdict(r) {
+  const dir = r.a >= r.xga;
+  const p = dir ? r.pGe : r.pLe;
+  const odds = p < 0.5 ? oneIn(p) : null;
+  return `Expected <strong>${f1(r.xga)}</strong> ± ${f1(r.sd)} assists; got <strong>${r.a}</strong>. ` +
+    (odds ? `A total this ${dir ? "high" : "low"} or more extreme happens <strong>${odds}</strong> times (${pct(p)}).` : `That is near the middle of the range.`);
+}
+
+function renderPanel() {
+  const el = $("#panel");
+  if (S.sel == null) { el.innerHTML = `<p class="empty">Pick a player from the leaderboard.</p>`; return; }
+  const shots = playerShots(S.sel);
+  if (!shots.length) { el.innerHTML = `<p class="empty">${esc(D.players[S.sel])} created no chances with these filters.</p>`; return; }
+  const r = summarize(shots), series = [{ name: D.players[S.sel], sum: r, color: "var(--s1)" }];
+  let cmpShots = null;
+  if (S.cmp != null) { cmpShots = playerShots(S.cmp); if (cmpShots.length) series.push({ name: D.players[S.cmp], sum: summarize(cmpShots), color: "var(--s2)" }); }
+  const sitLabel = { all: "all chances", open: "open play", sp: "set pieces" }[S.sit];
+  const seasonLabel = S.season === "all" ? (D.seasons.length > 1 ? `${D.seasons[0]} to ${D.seasons.at(-1)}` : D.seasons[0]) : D.seasons[+S.season];
+
+  // split by situation (ignores the situation filter so both rows always show)
+  const sitSave = S.sit; S.sit = "all";
+  const allShots = playerShots(S.sel); S.sit = sitSave;
+  const split = [["Open play", allShots.filter(x => !x.sp)], ["Set pieces", allShots.filter(x => x.sp)], ["All", allShots]]
+    .map(([k, s]) => [k, s.length ? summarize(s) : null]);
+
+  const byShooter = new Map();
+  for (const x of shots) { const o = byShooter.get(x.sh) || { n: 0, xg: 0, g: 0 }; o.n++; o.xg += prob(x); o.g += x.g; byShooter.set(x.sh, o); }
+  const shooters = [...byShooter.entries()].sort((a, b) => b[1].xg - a[1].xg).slice(0, 8);
+
+  const list = [...shots].sort((a, b) => b.f - a.f || prob(b) - prob(a));
+  el.innerHTML = `
+    <div class="ph"><span class="who">${esc(D.players[S.sel])}</span><span class="sub">${esc(teamsOf(shots))} · ${esc(seasonLabel)} · ${sitLabel}</span></div>
+    <div class="stats">
+      <div class="stat"><div class="v">${r.n}</div><div class="k">Chances</div></div>
+      <div class="stat"><div class="v">${f1(r.xga)}</div><div class="k">xG-assisted</div></div>
+      <div class="stat"><div class="v">${r.a}</div><div class="k">Assists</div></div>
+      <div class="stat"><div class="v">${pct(r.mid)}</div><div class="k">Percentile</div></div>
+    </div>
+    <p class="verdict">${verdict(r)}</p>
+    <div class="chart" id="chart">${chart(series)}</div>
+    ${series.length > 1 ? `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}: ${s.sum.a} from ${f1(s.sum.xga)} (${pct(s.sum.mid)} pctl)</span>`).join("")}<span>▼ marks each actual total</span></div>` : ""}
+    <div class="cmp"><label for="f-cmp">Compare with</label><input id="f-cmp" type="text" list="players" placeholder="Another player" value="${S.cmp != null ? esc(D.players[S.cmp]) : ""}">${S.cmp != null ? `<button class="clear" id="cmp-clear" type="button">Clear</button>` : ""}</div>
+    <h3>By situation</h3>
+    <div class="tablewrap"><table class="mini"><thead><tr><th class="l">Situation</th><th>Chances</th><th>xGA</th><th>Ast</th><th>Odds</th></tr></thead><tbody>
+      ${split.map(([k, s]) => s ? `<tr><td class="l">${k}</td><td>${s.n}</td><td>${f1(s.xga)}</td><td>${s.a}</td><td>${luckPill(s)}</td></tr>` : `<tr><td class="l">${k}</td><td colspan="4">—</td></tr>`).join("")}
+    </tbody></table></div>
+    <h3>Who finished them</h3>
+    <div class="tablewrap"><table class="mini"><thead><tr><th class="l">Shooter</th><th>Shots</th><th>xG</th><th>Goals</th><th>+/−</th></tr></thead><tbody>
+      ${shooters.map(([id, o]) => `<tr><td class="l">${esc(D.players[id])}</td><td>${o.n}</td><td>${f1(o.xg)}</td><td>${o.g}</td><td>${(o.g - o.xg >= 0 ? "+" : "−") + f1(Math.abs(o.g - o.xg))}</td></tr>`).join("")}
+    </tbody></table></div>
+    <details><summary>All ${shots.length} chances</summary>
+      <div class="tablewrap" style="max-height:360px"><table class="mini"><thead><tr><th class="l">Date</th><th class="l">Match</th><th class="l">Shooter</th><th class="l">Type</th><th>xG</th><th>Goal</th></tr></thead><tbody>
+      ${list.map(x => { const fx = D.fixtures[x.f]; return `<tr><td class="l">${esc(fx[0].replace(/^\w+ /, "").split(",")[0])}</td><td class="l">${esc(fx[1])} v ${esc(fx[2])}</td><td class="l">${esc(D.players[x.sh])}</td><td class="l">${esc(D.hows[x.how] || "—")}</td><td>${f2(prob(x))}</td><td>${x.g ? "✓" : ""}</td></tr>`; }).join("")}
+      </tbody></table></div></details>`;
+  wireTip($("#chart"), series);
+  $("#f-cmp").addEventListener("change", e => { const id = playerId[e.target.value]; if (id != null && id !== S.sel) { S.cmp = id; renderPanel(); } });
+  const clr = $("#cmp-clear"); if (clr) clr.addEventListener("click", () => { S.cmp = null; renderPanel(); });
+}
+
+// --- controls -----------------------------------------------------------------
+function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); }
+function render() { setSeg("f-sit", S.sit); setSeg("f-basis", S.basis); setSeg("f-board", S.board); renderBoard(); renderPanel(); }
+
+function init() {
+  $("#f-season").innerHTML = (D.seasons.length > 1 ? `<option value="all">All (${D.seasons[0]} to ${D.seasons.at(-1)})</option>` : "") +
+    D.seasons.map((s, i) => `<option value="${i}">${s}</option>`).join("");
+  S.season = D.seasons.length > 1 ? "all" : "0";
+  $("#f-team").innerHTML = `<option value="all">All teams</option>` + D.teams.map((t, i) => [t, i]).sort().map(([t, i]) => `<option value="${i}">${esc(t)}</option>`).join("");
+  const counts = new Map(); for (const x of SH) counts.set(x.a, (counts.get(x.a) || 0) + 1);
+  $("#players").innerHTML = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => `<option value="${esc(D.players[a])}">`).join("");
+  S.minN = defaultMin(); $("#f-min").value = S.minN;
+  S.sel = playerId["Bruno Fernandes"] ?? null;
+
+  $("#f-season").addEventListener("change", e => { S.season = e.target.value; S.minN = defaultMin(); $("#f-min").value = S.minN; render(); });
+  $("#f-team").addEventListener("change", e => { S.team = e.target.value; render(); });
+  $("#f-min").addEventListener("change", e => { S.minN = Math.max(1, +e.target.value || 1); render(); });
+  $("#f-player").addEventListener("change", e => { const id = playerId[e.target.value]; if (id != null) { S.sel = id; if (S.cmp === id) S.cmp = null; render(); e.target.value = ""; } });
+  for (const [id, key] of [["f-sit", "sit"], ["f-basis", "basis"], ["f-board", "board"]])
+    $("#" + id).addEventListener("click", e => { const v = e.target.dataset && e.target.dataset.v; if (v) { S[key] = v; render(); } });
+  $("#board tbody").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) { S.sel = +tr.dataset.id; if (S.cmp === S.sel) S.cmp = null; render(); } });
+  $("#board tbody").addEventListener("keydown", e => { if (e.key === "Enter") { const tr = e.target.closest("tr[data-id]"); if (tr) { S.sel = +tr.dataset.id; render(); } } });
+  render();
+}
+init();
+</script>
