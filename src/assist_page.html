@@ -119,7 +119,8 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
   </header>
 
   <div class="controls" role="group" aria-label="Filters">
-    <div class="ctl"><label for="f-season">Seasons</label><select id="f-season"></select></div>
+    <div class="ctl"><label for="f-from">From</label><select id="f-from"></select></div>
+    <div class="ctl"><label for="f-to">To</label><select id="f-to"></select></div>
     <div class="ctl"><span class="lab">Situation</span>
       <div class="seg" id="f-sit"><button data-v="all">All</button><button data-v="open">Open play</button><button data-v="sp">Set pieces</button></div></div>
     <div class="ctl"><span class="lab">xG basis</span>
@@ -149,7 +150,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
   <section class="card method">
     <h2>How this works</h2>
     <p>Opta's commentary names the passer on every attempt. Each attempt is matched to the same shot on FotMob, which carries the xG. A player's assist total is then the sum of independent chances with probability equal to each shot's xG, so the full distribution is exact (Poisson-binomial), computed live for whatever filters are set.</p>
-    <p><strong>Calibrated</strong> rescales xG so that, within each season and situation, assisted shots league-wide produce as many goals as xG predicts. <strong>Set pieces</strong> are chances Opta tags as following a corner, free kick or set-piece situation. Odds such as "1 in 30" are the chance of a total at least this high (or this low). With hundreds of players on the board, a few long shots are expected; the note under the luck boards gives that count.</p>
+    <p><strong>Calibrated</strong> rescales xG so that, within each season and situation, a player's chances are judged by how often the <em>other</em> nineteen teams' assisted chances went in. <strong>Set pieces</strong> are shots FotMob marks as coming from a corner, free kick, throw-in routine or other set play. (Opta's commentary also tags set pieces, but it tags goals far more often than misses, so it can't be used as a filter.) Odds such as "1 in 30" are the chance of a total at least this high (or this low). With hundreds of players on the board, a few long shots are expected; the note under the luck boards gives that count.</p>
     <p>Not yet included: shooter adjustment (a great finisher makes his creators look lucky), shrinkage toward the league, and possession-level grouping of rebounds. Assists here are Opta's, which can differ slightly from the official Premier League count.</p>
   </section>
 </div>
@@ -157,21 +158,25 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
 <script>
 const D = __DATA__;
 const $ = s => document.querySelector(s);
-const S = { season: "all", sit: "all", basis: "raw", team: "all", minN: null, board: "lucky", sel: null, cmp: null };
+const S = { from: 0, to: 0, sit: "all", basis: "raw", team: "all", minN: null, board: "lucky", sel: null, cmp: null };
 
 // --- data ---------------------------------------------------------------------
 const SH = D.shots.map(r => ({ s: r[0], f: r[1], t: r[2], a: r[3], sh: r[4], xg: r[5] / 1e4, g: r[6], sp: r[7], how: r[8] }));
 const playerId = Object.fromEntries(D.players.map((n, i) => [n, i]));
 
-// calibration factor per season x situation, from every assisted shot that season
+// calibration factor per season x situation, from every OTHER team's assisted shots that season,
+// so a heavy set-piece team doesn't set its own benchmark
 const CAL = {};
-for (const x of SH) { const k = x.s + ":" + x.sp; (CAL[k] ||= { xg: 0, g: 0 }).xg += x.xg; CAL[k].g += x.g; }
-const calFactor = (s, sp) => { const c = CAL[s + ":" + sp]; return c && c.xg ? c.g / c.xg : 1; };
-const prob = x => S.basis === "cal" ? Math.min(0.99, x.xg * calFactor(x.s, x.sp)) : x.xg;
+for (const x of SH) for (const k of [x.s + ":" + x.sp, x.s + ":" + x.sp + ":" + x.t]) { (CAL[k] ||= { xg: 0, g: 0 }).xg += x.xg; CAL[k].g += x.g; }
+function calFactor(s, sp, t) {
+  const all = CAL[s + ":" + sp], own = CAL[s + ":" + sp + ":" + t] || { xg: 0, g: 0 }, xg = all.xg - own.xg;
+  return xg > 0 ? (all.g - own.g) / xg : 1;
+}
+const prob = x => S.basis === "cal" ? Math.min(0.99, x.xg * calFactor(x.s, x.sp, x.t)) : x.xg;
 
-function seasonCount() { return S.season === "all" ? D.seasons.length : 1; }
+function seasonCount() { return S.to - S.from + 1; }
 function inWindow(x, ignoreTeam) {
-  if (S.season !== "all" && x.s !== +S.season) return false;
+  if (x.s < S.from || x.s > S.to) return false;
   if (S.sit === "open" && x.sp) return false;
   if (S.sit === "sp" && !x.sp) return false;
   if (!ignoreTeam && S.team !== "all" && x.t !== +S.team) return false;
@@ -226,7 +231,7 @@ const BOARDS = {
   lucky:   { desc: "Totals furthest above what the chances predict, ranked by how unlikely they were.", key: r => r.pGe, asc: true, col: "odds" },
   unlucky: { desc: "Totals furthest below what the chances predict, ranked by how unlikely they were.", key: r => r.pLe, asc: true, col: "odds" },
   size:    { desc: "Assists minus xG-assisted. Big samples can run far ahead of xG without being unusual.", key: r => r.a - r.xga, asc: false, col: "diff" },
-  conv:    { desc: "Assists per unit of xG-assisted. Small samples swing hardest, so check the odds column.", key: r => r.a / r.xga, asc: false, col: "conv" },
+  conv:    { desc: "Assists per unit of xG-assisted. Within one season this is mostly luck (finishing barely repeats), and small samples swing hardest, so check the odds column.", key: r => r.a / r.xga, asc: false, col: "conv" },
   create:  { desc: "Total xG-assisted: the quality and volume of chances created, before anyone shoots.", key: r => r.xga, asc: false, col: "xga" },
 };
 
@@ -328,7 +333,7 @@ function renderPanel() {
   let cmpShots = null;
   if (S.cmp != null) { cmpShots = playerShots(S.cmp); if (cmpShots.length) series.push({ name: D.players[S.cmp], sum: summarize(cmpShots), color: "var(--s2)" }); }
   const sitLabel = { all: "all chances", open: "open play", sp: "set pieces" }[S.sit];
-  const seasonLabel = S.season === "all" ? (D.seasons.length > 1 ? `${D.seasons[0]} to ${D.seasons.at(-1)}` : D.seasons[0]) : D.seasons[+S.season];
+  const seasonLabel = S.from === S.to ? D.seasons[S.from] : `${D.seasons[S.from]} to ${D.seasons[S.to]}`;
 
   // split by situation (ignores the situation filter so both rows always show)
   const sitSave = S.sit; S.sit = "all";
@@ -375,16 +380,21 @@ function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b =>
 function render() { setSeg("f-sit", S.sit); setSeg("f-basis", S.basis); setSeg("f-board", S.board); renderBoard(); renderPanel(); }
 
 function init() {
-  $("#f-season").innerHTML = (D.seasons.length > 1 ? `<option value="all">All (${D.seasons[0]} to ${D.seasons.at(-1)})</option>` : "") +
-    D.seasons.map((s, i) => `<option value="${i}">${s}</option>`).join("");
-  S.season = D.seasons.length > 1 ? "all" : "0";
+  const opts = D.seasons.map((s, i) => `<option value="${i}">${s}</option>`).join("");
+  $("#f-from").innerHTML = opts; $("#f-to").innerHTML = opts;
+  S.from = S.to = D.seasons.length - 1; $("#f-from").value = $("#f-to").value = S.to;
   $("#f-team").innerHTML = `<option value="all">All teams</option>` + D.teams.map((t, i) => [t, i]).sort().map(([t, i]) => `<option value="${i}">${esc(t)}</option>`).join("");
   const counts = new Map(); for (const x of SH) counts.set(x.a, (counts.get(x.a) || 0) + 1);
   $("#players").innerHTML = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => `<option value="${esc(D.players[a])}">`).join("");
   S.minN = defaultMin(); $("#f-min").value = S.minN;
   S.sel = playerId["Bruno Fernandes"] ?? null;
 
-  $("#f-season").addEventListener("change", e => { S.season = e.target.value; S.minN = defaultMin(); $("#f-min").value = S.minN; render(); });
+  const setWindow = () => {
+    S.from = +$("#f-from").value; S.to = +$("#f-to").value;
+    if (S.from > S.to) { [S.from, S.to] = [S.to, S.from]; $("#f-from").value = S.from; $("#f-to").value = S.to; }
+    S.minN = defaultMin(); $("#f-min").value = S.minN; render();
+  };
+  $("#f-from").addEventListener("change", setWindow); $("#f-to").addEventListener("change", setWindow);
   $("#f-team").addEventListener("change", e => { S.team = e.target.value; render(); });
   $("#f-min").addEventListener("change", e => { S.minN = Math.max(1, +e.target.value || 1); render(); });
   $("#f-player").addEventListener("change", e => { const id = playerId[e.target.value]; if (id != null) { S.sel = id; if (S.cmp === id) S.cmp = null; render(); e.target.value = ""; } });

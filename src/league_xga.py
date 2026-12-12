@@ -22,6 +22,9 @@ from commentary_xga import (PL_COMPSEASON, PULSE, RAW, commentary_attempts, fetc
 import commentary_xga
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "processed"
+# Set pieces by FotMob's situation. Opta's commentary tag ("following a corner") is NOT usable as a
+# filter: in 2025-26 it was on 88% of set-piece goals but only 44% of set-piece misses.
+SET_PIECE = {"FromCorner", "SetPiece", "FreeKick", "ThrowInSetPiece"}
 SET_PIECE_TAGS = ("corner", "set piece", "free kick")
 
 
@@ -102,7 +105,8 @@ def main(season, cached_only=False):
             rows.append(dict(season=season, fixture=f["id"], fotmob_match=m["id"], date=f["date"],
                              home=f["home"], away=f["away"], team=f["home"] if c["side"] == 0 else f["away"],
                              minute=c["minute"], shooter=c["shooter"], assister=c["assister"] or "",
-                             how=c["how"] or "", set_piece=int(any(t in how for t in SET_PIECE_TAGS)),
+                             how=c["how"] or "", set_piece=int(s["situation"] in SET_PIECE),
+                             sp_tag=int(any(t in how for t in SET_PIECE_TAGS)),
                              fm_situation=s["situation"], shot_type=s["shot_type"],
                              xg=round(s["xg"], 5), xgot=round(s["xgot"], 5) if s["xgot"] is not None else "",
                              outcome=c["outcome"], goal=int(c["outcome"] == "Goal")))

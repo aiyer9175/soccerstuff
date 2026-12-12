@@ -25,7 +25,7 @@ from xg_assisted import poisson_binomial
 RAW = Path(__file__).resolve().parent.parent / "data" / "raw"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 PULSE = "https://footballapi.pulselive.com/football"
-PL_COMPSEASON = {"2025-26": 777, "2024-25": 719}
+PL_COMPSEASON = {"2025-26": 777, "2024-25": 719, "2023-24": 578, "2022-23": 489, "2021-22": 418}
 PL_TEAM = {"Manchester United": 12}
 FOTMOB_TEAM = {"Manchester United": 10260}
 
@@ -68,10 +68,10 @@ def same_player(a, b):
 
 # --- Opta commentary (Pulselive) -------------------------------------------------
 
-SHOOTER = re.compile(r"^(?:Attempt \w+\. |Goal! [^.]*\. |Penalty \w+! )?(.+?) \(([^)]+)\)")
+SHOOTER = re.compile(r"^(?:Attempt \w+\. |Goal! [^.]*\. |Penalty \w+[.!] (?:Still [^.]*\. )?)?(.+?) \(([^)]+)\)")
 ASSIST = re.compile(r"Assisted by (.+?)(?: with | following |\.$|\. )")
 OUTCOME = {"goal": "Goal", "miss": "Miss", "post": "Post", "attempt saved": "Saved", "attempt blocked": "Blocked",
-           "penalty saved": "Saved", "penalty missed": "Miss"}
+           "penalty saved": "Saved", "penalty missed": "Miss", "penalty goal": "Goal", "penalty miss": "Miss"}
 
 
 def commentary_attempts(fixture_id):
