@@ -66,6 +66,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, tr:focus-visibl
 @media (max-width: 900px) { .panel { position: static; } }
 .boardhead { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 h2 { font: 600 22px/1.1 var(--display); margin: 0; letter-spacing: .01em; }
+.sortctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--ink-2); }
 .boarddesc { color: var(--ink-2); font-size: 13px; margin: 0 0 10px; }
 .tablewrap { overflow-x: auto; max-height: 640px; overflow-y: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -139,6 +140,15 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
           <button data-v="lucky">Luckiest</button><button data-v="unlucky">Unluckiest</button><button data-v="size">Most above xG</button><button data-v="conv">Conversion</button><button data-v="create">Creation</button>
         </div>
       </div>
+      <div class="sortctl">
+        <label for="f-sort">Sort by</label>
+        <select id="f-sort">
+          <option value="board">Board order</option><option value="name">Player</option><option value="n">Chances</option>
+          <option value="xga">xGA</option><option value="a">Assists</option><option value="diff">+/−</option>
+          <option value="conv">Ast/xGA</option><option value="mid">Luck percentile</option>
+        </select>
+        <select id="f-dir" aria-label="Sort direction"><option value="desc">High to low</option><option value="asc">Low to high</option></select>
+      </div>
       <p class="boarddesc" id="board-desc"></p>
       <div class="tablewrap"><table id="board"><thead></thead><tbody></tbody></table></div>
       <p class="foot" id="board-foot"></p>
@@ -158,7 +168,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 14px; }
 <script>
 const D = __DATA__;
 const $ = s => document.querySelector(s);
-const S = { from: 0, to: 0, sit: "all", basis: "raw", team: "all", minN: null, board: "lucky", sel: null, cmp: null };
+const S = { sort: "board", dir: "desc", from: 0, to: 0, sit: "all", basis: "raw", team: "all", minN: null, board: "lucky", sel: null, cmp: null };
 
 // --- data ---------------------------------------------------------------------
 const SH = D.shots.map(r => ({ s: r[0], f: r[1], t: r[2], a: r[3], sh: r[4], xg: r[5] / 1e4, g: r[6], sp: r[7], how: r[8] }));
@@ -246,11 +256,18 @@ function rows() {
   return out;
 }
 
+// "Sort by" overrides the board's own order; "board" keeps it (Low to high reverses it)
+const SORTS = { n: r => r.n, xga: r => r.xga, a: r => r.a, diff: r => r.a - r.xga, conv: r => r.xga ? r.a / r.xga : 0, mid: r => r.mid };
+const SORT_COL = { name: "name", n: "n", xga: "xga", a: "a", diff: "diff", conv: "conv", mid: "odds" };
+
 function renderBoard() {
-  const b = BOARDS[S.board], all = rows();
-  all.sort((x, y) => b.asc ? b.key(x) - b.key(y) : b.key(y) - b.key(x));
-  const head = [["#", "l rank"], ["Player", "l"], ["Chances", ""], ["xGA", "xga"], ["Ast", ""], ["+/−", "diff"], ["Ast/xGA", "conv"], ["Odds", "odds"]];
-  $("#board thead").innerHTML = "<tr>" + head.map(([h, c]) => `<th class="${c.includes("l") ? "l" : ""} ${c.includes(b.col) ? "sorted" : ""}">${h}</th>`).join("") + "</tr>";
+  const b = BOARDS[S.board], all = rows(), flip = S.dir === "asc" ? -1 : 1;
+  if (S.sort === "board") all.sort((x, y) => flip * (b.asc ? b.key(x) - b.key(y) : b.key(y) - b.key(x)));
+  else if (S.sort === "name") all.sort((x, y) => -flip * x.name.localeCompare(y.name));
+  else all.sort((x, y) => flip * (SORTS[S.sort](y) - SORTS[S.sort](x)));
+  const col = S.sort === "board" ? b.col : SORT_COL[S.sort];
+  const head = [["#", "rank", true], ["Player", "name", true], ["Chances", "n"], ["xGA", "xga"], ["Ast", "a"], ["+/−", "diff"], ["Ast/xGA", "conv"], ["Odds", "odds"]];
+  $("#board thead").innerHTML = "<tr>" + head.map(([h, k, left]) => `<th class="${left ? "l" : ""} ${k === col ? "sorted" : ""}">${h}</th>`).join("") + "</tr>";
   $("#board-desc").textContent = b.desc;
   const tb = $("#board tbody");
   if (!all.length) { tb.innerHTML = `<tr><td colspan="8" class="empty">No player has ${S.minN}+ chances with these filters. Lower the minimum.</td></tr>`; }
@@ -260,7 +277,7 @@ function renderBoard() {
       <td>${r.xga ? f2(r.a / r.xga) : "—"}</td><td>${luckPill(r)}</td></tr>`).join("");
   let foot = `${all.length} players with at least ${S.minN} chances created.`;
   if ((S.board === "lucky" || S.board === "unlucky") && all.length) {
-    const p = b.key(all[0]), exp = all.length * p;
+    const p = Math.min(...all.map(b.key)), exp = all.length * p;
     foot += ` At odds of ${oneIn(p)}, about ${exp < 0.1 ? exp.toFixed(2) : f1(exp)} of ${all.length} players would land this far ${S.board === "lucky" ? "above" : "below"} xG by chance alone.`;
   }
   $("#board-foot").textContent = foot;
@@ -377,7 +394,11 @@ function renderPanel() {
 
 // --- controls -----------------------------------------------------------------
 function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); }
-function render() { setSeg("f-sit", S.sit); setSeg("f-basis", S.basis); setSeg("f-board", S.board); renderBoard(); renderPanel(); }
+function render() {
+  setSeg("f-sit", S.sit); setSeg("f-basis", S.basis); setSeg("f-board", S.board);
+  $("#f-sort").value = S.sort; $("#f-dir").value = S.dir;
+  renderBoard(); renderPanel();
+}
 
 function init() {
   const opts = D.seasons.map((s, i) => `<option value="${i}">${s}</option>`).join("");
@@ -399,7 +420,13 @@ function init() {
   $("#f-min").addEventListener("change", e => { S.minN = Math.max(1, +e.target.value || 1); render(); });
   $("#f-player").addEventListener("change", e => { const id = playerId[e.target.value]; if (id != null) { S.sel = id; if (S.cmp === id) S.cmp = null; render(); e.target.value = ""; } });
   for (const [id, key] of [["f-sit", "sit"], ["f-basis", "basis"], ["f-board", "board"]])
-    $("#" + id).addEventListener("click", e => { const v = e.target.dataset && e.target.dataset.v; if (v) { S[key] = v; render(); } });
+    $("#" + id).addEventListener("click", e => {
+      const v = e.target.dataset && e.target.dataset.v; if (!v) return;
+      S[key] = v; if (key === "board") { S.sort = "board"; S.dir = "desc"; }
+      render();
+    });
+  $("#f-sort").addEventListener("change", e => { S.sort = e.target.value; S.dir = S.sort === "name" ? "asc" : "desc"; render(); });
+  $("#f-dir").addEventListener("change", e => { S.dir = e.target.value; render(); });
   $("#board tbody").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) { S.sel = +tr.dataset.id; if (S.cmp === S.sel) S.cmp = null; render(); } });
   $("#board tbody").addEventListener("keydown", e => { if (e.key === "Enter") { const tr = e.target.closest("tr[data-id]"); if (tr) { S.sel = +tr.dataset.id; render(); } } });
   render();
