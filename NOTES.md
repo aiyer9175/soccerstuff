@@ -131,6 +131,11 @@ Planned: possession-level probabilities (all distributions, esp. set pieces); mi
 
 ### Next steps (priority order)
 
+**Backfill done 2026-12-11:** shots_2021-22..2025-26.csv, 380 matches each, joined 9,745 / 9,603 / 10,470 / 9,795 / 9,483; unmatched assisted attempts 3 / 18 / 14 / 46 / 11 (2024-25 is the weakest, still <1%). Page rebuilt with all five seasons (36,436 assisted shots, 1.2 MB). Empty Pulselive responses now retry instead of being cached; a failing match is skipped and logged.
+- **Bruno by season (Opta/FotMob, raw xG):** 21-22 5 from 8.1; **22-23 7 from 16.3 (P<= 0.3%)**; 23-24 8 from 11.7; 24-25 10 from 8.5; 25-26 21 from 14.1. Set pieces: 0 from 2.2, 0 from 3.0, 2 from 4.7, 3 from 3.0, **11 from 5.1**. So 21-22..24-25 set pieces were 5 from 12.9: 25-26 is a one-off, not a stable delivery edge. Five seasons pooled (calibrated): 51 from 55.9, 1 in 4 low, i.e. normal.
+- **Casemiro headers:** 22-23 2 from 1.0 (9), 23-24 0 from 2.6 (20), 24-25 1 from 0.8 (10), 25-26 8 from 2.3 (22). No heading surplus before 25-26, so the user's fitness point (or luck) fits better than a stable heading skill.
+- Five-season boards (calibrated, 125+ chances): luckiest Watkins 27 from 17.7 (1 in 130), unluckiest Robertson 5 from 12.8 (1 in 190); with 59 qualifiers about 0.5 such extremes are expected by chance.
+
 Done 2026-12-11: league-wide 2025-26, the page, finishing-skill test, team set pieces, Utd deliverers, penalty fix, set-piece definition fix. Backfill 2021-22..2024-25 started (`league_xga.py` per season, logs in data/processed/pull_<season>.log; compSeasons 418/489/578/719).
 
 1. When the backfill lands: check join rates per season, rebuild the page with all five seasons, rerun finishing_skill and team_set_pieces per season and pooled.

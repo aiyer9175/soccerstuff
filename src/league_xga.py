@@ -76,7 +76,7 @@ def main(season, cached_only=False):
     pl, fm = pl_fixtures_all(season), fotmob_fixtures_all(season)
     pairs = pair_fixtures(pl, fm)
     print(f"{season}: {len(pl)} Pulselive fixtures, {len(fm)} FotMob, {len(pairs)} paired", flush=True)
-    rows, stats = [], dict(matches=0, joined=0, un_comm=0, un_fm=0, un_assisted=0)
+    rows, stats = [], dict(skipped=0, matches=0, joined=0, un_comm=0, un_fm=0, un_assisted=0)
     for k, f in enumerate(pl):
         m = pairs.get(f["id"])
         if m is None:
@@ -84,8 +84,13 @@ def main(season, cached_only=False):
             continue
         if cached_only and not (is_cached(f"pulselive/textstream_{f['id']}.json") and is_cached(f"fotmob/match_{m['id']}.html")):
             continue
-        comm = commentary_attempts(f["id"])
-        teams, shots = commentary_xga.fotmob_shots(m["id"])
+        try:
+            comm = commentary_attempts(f["id"])
+            teams, shots = commentary_xga.fotmob_shots(m["id"])
+        except Exception as e:
+            print(f"  SKIPPED {f['home']} v {f['away']} ({f['id']}): {e!r}", flush=True)
+            stats["skipped"] += 1
+            continue
         # side (0 home, 1 away) on both feeds, so the join can't cross teams
         for c in comm:
             c["side"] = 0 if similarity(c["team"], f["home"]) >= similarity(c["team"], f["away"]) else 1

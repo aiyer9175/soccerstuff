@@ -41,6 +41,8 @@ def fetch(url, cache, headers=(), delay=1.5):
             body = r.read()
             if r.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
+            if not body.strip():
+                raise ValueError(f"empty response from {url}")
             break
         except Exception:
             if attempt == 3:
